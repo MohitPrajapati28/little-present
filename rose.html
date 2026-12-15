@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>A little present</title>
+<meta name="claude:search" content="An animated 3D rose made of thousands of tiny “I love you real” lines. Open the present, watch the words gather into a bud and bloom, and drag to turn it. A romantic digital flower gift on a black background.">
+<style>
+:root{color-scheme:dark;--bg:#07030a;--ink:#ffe3ec;--rose:#ff4f86;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:Georgia,serif;text-align:center}
+canvas{position:fixed;inset:0;touch-action:none;cursor:grab}
+#intro{position:fixed;inset:0;z-index:2;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;transition:opacity 1s}
+#intro.gone{opacity:0;visibility:hidden;transition:opacity 1s,visibility 0s 1s}
+h1{font-weight:400;font-style:italic;font-size:clamp(1.5rem,4vw,2.6rem);max-width:18em;line-height:1.4}
+button{font:inherit;font-size:1.05rem;color:var(--ink);background:none;border:1px solid var(--rose);border-radius:99px;padding:.7em 1.8em;cursor:pointer}
+button:hover,button:focus-visible{background:var(--rose);color:var(--bg)}
+#count{position:fixed;left:20px;top:calc(16px + env(safe-area-inset-top,0px));font-size:.95rem;opacity:.7}
+#end{position:fixed;left:0;right:0;bottom:calc(20px + env(safe-area-inset-bottom,0px));opacity:0;transition:opacity 2s;pointer-events:none}
+#end.on{opacity:1}
+#end p{margin:0 0 12px;font-size:clamp(1.4rem,4vw,2.2rem);font-style:italic;text-shadow:0 0 16px #000,0 0 6px #000}
+#end.on button{pointer-events:auto}
+</style>
+</head>
+<body>
+<div id="count"></div>
+<div id="intro"><h1>this is a little present for you chamkadad</h1><button id="open">Open it</button></div>
+<div id="end"><p>I love you real 🌹</p><small style="display:block;margin-bottom:12px;opacity:.75">Drag to turn · scroll to zoom · right-drag to move · double-click to reset</small><button id="again">Watch again</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id), TEXT='I love you real';
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.prepend(renderer.domElement);
+const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(40,1,.1,100), group=new THREE.Group();
+scene.add(group);
+
+const c=document.createElement('canvas');c.width=512;c.height=96;
+const g=c.getContext('2d');g.fillStyle='#fff';g.font='bold 68px Georgia,serif';g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';g.lineWidth=9;g.strokeStyle='#000';g.strokeText(TEXT,256,48,495);g.fillText(TEXT,256,48,495);
+const tex=new THREE.CanvasTexture(c);tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+
+const data={s:[],b:[],o:[],bu:[],bv:[],ou:[],ov:[],col:[]};
+const rand=Math.random, V=(x,y,z)=>new THREE.Vector3(x,y,z);
+function add(bud,open,color){
+  const s=V(rand()-.5,rand()-.5,rand()-.5).normalize().multiplyScalar(4+rand()*8);
+  data.s.push(s.x,s.y,s.z);
+  data.b.push(...bud[0].toArray());data.bu.push(...bud[1].toArray());data.bv.push(...bud[2].toArray());
+  data.o.push(...open[0].toArray());data.ou.push(...open[1].toArray());data.ov.push(...open[2].toArray());
+  data.col.push(color.r,color.g,color.b);
+}
+
+// one petal point: f = 0 inner .. 1 outer, u = across, v = base to tip
+function petal(i,f,u,v,open){
+  const b0=open?.3+1.2*f:.3+.75*f, k=open?-1:-1.35-.2*f, lip=open?.3+1.1*f:.15*f;
+  const L=open?.8+1.7*f:1.15+.9*f;
+  const vv=v*(1-.2*u*u*u*u-.04*Math.exp(-u*u*40));
+  let r=.04,y=0;
+  for(let n=0;n<10;n++){const t=vv*(n+.5)/10, beta=b0+k*t+lip*t*t*t*t;r+=L*Math.sin(beta)*vv/10;y+=L*Math.cos(beta)*vv/10;}
+  const half=(1.75-.75*f)*(.3+.7*Math.sin(Math.min(vv*1.3,1)*Math.PI/2));
+  const th=i*2.39996+u*half;
+  r*=1+.09*u*v+.02*Math.sin(u*9+i)*v;
+  return V(r*Math.cos(th),y-.12*f,r*Math.sin(th));
+}
+function frame(fn,u,v){
+  const p=fn(u,v), a=fn(u+.02,v).sub(p).normalize(), b=fn(u,v+.02).sub(p).normalize();
+  return [p,a,b];
+}
+const N=30, dark=new THREE.Color('#7a0630'), mid=new THREE.Color('#e0245e'), light=new THREE.Color('#ffb3cb');
+for(let i=0;i<N;i++){
+  const f=i/(N-1), count=Math.round(380+520*f);
+  for(let j=0;j<count;j++){
+    const edge=j<count*.2;
+    let u=rand()*2-1, v=edge?.97+rand()*.03:Math.sqrt(rand());
+    if(edge&&j%4==0){u=(rand()<.5?-1:1)*.98;v=rand();}
+    const col=edge?light.clone().lerp(mid,rand()*.35):dark.clone().lerp(mid,Math.min(1,v*1.1+rand()*.2-.1));
+    add(frame((a,b)=>petal(i,f,a,b,false),u,v),frame((a,b)=>petal(i,f,a,b,true),u,v),col);
+  }
+}
+const same=fr=>[fr,fr];
+const green=new THREE.Color('#1f9d63'), mint=new THREE.Color('#8dffc4');
+const stem=t=>V(.25*Math.sin(t*3),-3.6*t,0);
+for(let j=0;j<2600;j++){
+  const t=rand(), a=rand()*6.283, p=stem(t).add(V(.07*Math.cos(a),0,.07*Math.sin(a)));
+  add(...same([p,V(0,-1,0),V(Math.cos(a),0,-Math.sin(a))]),green.clone().lerp(mint,rand()*.5));
+}
+[[.45,.4],[.66,3.5]].forEach(([t,a])=>{
+  const dir=V(Math.cos(a),0,Math.sin(a)), side=V(-dir.z,0,dir.x);
+  const leaf=(u,v)=>stem(t).addScaledVector(dir,1.5*v).addScaledVector(side,.5*u*Math.sin(Math.PI*v)*(1+.06*Math.sin(v*50))).add(V(0,.9*v-.6*v*v+.12*u*u,0));
+  for(let j=0;j<1100;j++){
+    const edge=j<300, mid_=j>=300&&j<400;
+    const u=edge?(rand()<.5?-1:1):mid_?0:rand()*2-1, v=.02+rand()*.96;
+    add(...same(frame(leaf,u,v)),edge||mid_?mint:green.clone().lerp(mint,rand()*.3));
+  }
+});
+
+const geo=new THREE.InstancedBufferGeometry().copy(new THREE.PlaneBufferGeometry(.23,.043));
+for(const key in data)geo.setAttribute(key=='col'?'tint':'a_'+key,new THREE.InstancedBufferAttribute(new Float32Array(data[key]),3));
+geo.instanceCount=data.s.length/3;
+const mat=new THREE.ShaderMaterial({
+  side:THREE.DoubleSide,
+  uniforms:{map:{value:tex},gather:{value:0},bloom:{value:0},size:{value:1}},
+  vertexShader:`attribute vec3 a_s,a_b,a_o,a_bu,a_bv,a_ou,a_ov,tint;uniform float gather,bloom,size;varying vec2 vUv;varying vec3 vC;
+  void main(){vUv=uv;
+    float d=fract(sin(dot(a_s.xy,vec2(12.9,78.2)))*43758.5);
+    float m=smoothstep(d*.45,d*.45+.55,gather);
+    vec3 p=mix(a_s,mix(a_b,a_o,bloom),m);
+    p.xz*=mat2(cos((1.-m)*3.),-sin((1.-m)*3.),sin((1.-m)*3.),cos((1.-m)*3.));
+    vec4 mv=modelViewMatrix*vec4(p,1.);
+    vec3 u=normalize(mat3(modelViewMatrix)*mix(a_bu,a_ou,bloom)), v=normalize(mat3(modelViewMatrix)*mix(a_bv,a_ov,bloom));
+    mv.xyz+=mix(vec3(1,0,0),u,m)*position.x*size+mix(vec3(0,1,0),v,m)*position.y*size;
+    vC=tint*(.6+.8*d);gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform sampler2D map;varying vec2 vUv;varying vec3 vC;
+  void main(){vec4 t=texture2D(map,vUv);if(t.a<.18)discard;gl_FragColor=vec4(vC*(.15+1.15*t.r/t.a),1.);}`
+});
+const mesh=new THREE.Mesh(geo,mat);mesh.frustumCulled=false;group.add(mesh);
+
+function resize(){
+  renderer.setSize(innerWidth,innerHeight);
+  camera.aspect=innerWidth/innerHeight;
+  const d=10.5*Math.max(1,.85/camera.aspect);
+  camera.position.set(0,d*.5,d*.87);camera.lookAt(0,-.7,0);
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize',resize);resize();
+
+let start=null,spin=0,zoom=1,last=0,tilt=.58;
+const pan=new THREE.Vector3();
+function move(dx,dy){const k=10.5*Math.max(1,.85/camera.aspect)*zoom*.73/innerHeight;camera.updateMatrixWorld();
+  pan.addScaledVector(V(1,0,0).applyQuaternion(camera.quaternion),-dx*k).addScaledVector(V(0,1,0).applyQuaternion(camera.quaternion),dy*k);}
+function zoomAt(z,x,y){const old=zoom;setZoom(z);const s=1-zoom/old;move(-(x-innerWidth/2)*s*old/zoom,-(y-innerHeight/2)*s*old/zoom);if(zoom>=1)pan.multiplyScalar(.8);}
+const pts=new Map();
+const setZoom=z=>zoom=Math.min(1.5,Math.max(.09,z));
+const el=renderer.domElement;
+const two=()=>{const [a,b]=[...pts.values()];return {d:Math.hypot(a.x-b.x,a.y-b.y),x:(a.x+b.x)/2,y:(a.y+b.y)/2}};
+el.oncontextmenu=e=>e.preventDefault();
+el.ondblclick=()=>{zoom=1;tilt=.58;pan.set(0,0,0)};
+el.onpointerdown=e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});el.setPointerCapture(e.pointerId)};
+el.onpointermove=e=>{const p=pts.get(e.pointerId);if(!p)return;
+  const before=pts.size==2?two():null,dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(before){const a=two();if(a.d){zoomAt(zoom*before.d/a.d,a.x,a.y);move(a.x-before.x,a.y-before.y)}}
+  else if(e.shiftKey||e.buttons&2)move(dx,dy);
+  else{const s=.008*Math.max(.25,zoom);spin+=dx*s;tilt=Math.min(1.5,Math.max(-1.3,tilt+dy*s))}};
+el.onpointerup=el.onpointercancel=e=>pts.delete(e.pointerId);
+el.addEventListener('wheel',e=>{e.preventDefault();zoomAt(zoom*Math.exp(e.deltaY*(e.ctrlKey?.01:.0015)),e.clientX,e.clientY)},{passive:false});
+function play(){zoom=1;tilt=.58;pan.set(0,0,0);start=performance.now();$('end').className='';$('intro').className='gone';}
+$('open').onclick=$('again').onclick=play;
+const ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)};
+renderer.setAnimationLoop(now=>{
+  const t=start===null?0:(now-start)/1000;
+  mat.uniforms.gather.value=ease(t/7);
+  mat.uniforms.bloom.value=ease((t-8)/6);
+  if(zoom>.6)spin+=(now-last)*.00015;
+  last=now;
+  group.rotation.y=spin;
+  const d=10.5*Math.max(1,.85/camera.aspect)*zoom;
+  const target=V(0,-.7+1.3*Math.max(0,1-zoom),0).add(pan);
+  camera.position.set(0,Math.sin(tilt)*d,Math.cos(tilt)*d).add(target);camera.lookAt(target);
+  mat.uniforms.size.value=.55+.45*Math.min(1,zoom);
+  $('count').textContent=start===null?'':Math.round(ease(t/7)*geo.instanceCount).toLocaleString()+' × I love you real';
+  if(t>13)$('end').className='on';
+  renderer.render(scene,camera);
+});
+</script>
+</body>
+</html>
